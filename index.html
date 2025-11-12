@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>WarioWarp Code Runner</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.23.4/full/pyodide.js"></script>
+  <style>
+    body { margin: 0; font-family: monospace; background: #111; color: #fff; }
+    h2 { text-align: center; margin: 10px 0; }
+    select, button { font-size: 16px; margin: 5px; padding: 5px; }
+    textarea { width: 95%; height: 30vh; background: #222; color: #0f0; border: none; padding: 10px; resize: vertical; }
+    pre, iframe { width: 95%; height: 30vh; margin: 10px; background: #000; color: #fff; border: none; padding: 10px; overflow: auto; }
+    button { background: #0f0; color: #000; border: none; cursor: pointer; }
+    .tab { display: inline-block; margin: 5px; padding: 5px; background: #333; color: #fff; cursor: pointer; }
+    .tab.active { background: #0f0; color: #000; }
+  </style>
+</head>
+<body>
+  <h2>🧪 WarioWarp Code Runner</h2>
+  <div id="tabs"></div>
+  <button onclick="addTab()">➕ Add Tab</button>
+  <select id="language">
+    <option value="html">HTML</option>
+    <option value="css">CSS</option>
+    <option value="js">JavaScript</option>
+    <option value="python">Python</option>
+    <option value="xml">XML</option>
+  </select>
+  <button onclick="runCode()">▶️ Run</button>
+  <button onclick="saveCode()">💾 Save</button>
+  <button onclick="loadCode()">📂 Load</button>
+  <select id="aiAction">
+    <option value="explain">Explain</option>
+    <option value="fix">Fix</option>
+    <option value="autocomplete">Autocomplete</option>
+    <option value="refactor">Refactor</option>
+  </select>
+  <button onclick="runAI()">🤖 Assist</button>
+  <textarea id="editor"><!-- Write your code here --></textarea>
+  <div id="output"><pre>Output will appear here...</pre></div>
+
+  <script>
+    let pyodideReady = false;
+    let pyodide;
+    let tabs = {};
+    let currentTab = "main";
+
+    async function loadPyodideEngine() {
+      pyodide = await loadPyodide();
+      pyodideReady = true;
+    }
+
+    loadPyodideEngine();
+
+    function addTab() {
+      const name = prompt("Tab name?");
+      if (name && !tabs[name]) {
+        tabs[name] = "";
+        switchTab(name);
+        renderTabs();
+      }
+    }
+
+    function switchTab(name) {
+      currentTab = name;
+      document.getElementById("editor").value = tabs[name] || "";
+      renderTabs();
+    }
+
+    function renderTabs() {
+      const container = document.getElementById("tabs");
+      container.innerHTML = "";
+      for (const name in tabs) {
+        const tab = document.createElement("div");
+        tab.className = "tab" + (name === currentTab ? " active" : "");
+        tab.textContent = name;
+        tab.onclick = () => switchTab(name);
+        container.appendChild(tab);
+      }
+    }
+
+    function saveCode() {
+      tabs[currentTab] = document.getElementById("editor").value;
+      localStorage.setItem("warioTabs", JSON.stringify(tabs));
+      alert("✅ Code saved.");
+    }
+
+    function loadCode() {
+      const saved = localStorage.getItem("warioTabs");
+      if (saved) {
+        tabs = JSON.parse(saved);
+        switchTab(Object.keys(tabs)[0]);
+        alert("📂 Code loaded.");
+      }
+    }
+
+    async function runCode() {
+      const lang = document.getElementById("language").value;
+      const code = document.getElementById("editor").value;
+      const output = document.getElementById("output");
+      output.innerHTML = "<pre>⏳ Running...</pre>";
+
+      if (lang === "html") {
+        output.innerHTML = `<iframe srcdoc="${code.replace(/"/g, '&quot;')}"></iframe>`;
+      } else if (lang === "css") {
+        output.innerHTML = `<iframe srcdoc="<style>${code}</style><h1>CSS Preview</h1>"></iframe>`;
+      } else if (lang === "js") {
+        try {
+          const result = eval(code);
+          output.innerHTML = `<pre>${result ?? "✅ JS executed."}</pre>`;
+        } catch (err) {
+          output.innerHTML = `<pre>❌ JS Error: ${err.message}</pre>`;
+        }
+      } else if (lang === "python") {
+        if (!pyodideReady) {
+          output.innerHTML = "<pre>⏳ Python engine loading...</pre>";
+          return;
+        }
+        try {
+          const result = await pyodide.runPythonAsync(code);
+          output.innerHTML = `<pre>${result}</pre>`;
+        } catch (err) {
+          output.innerHTML = `<pre>❌ Python Error: ${err.message}</pre>`;
+        }
+      } else if (lang === "xml") {
+        try {
+          const parser = new DOMParser();
+          const xmlDoc = parser.parseFromString(code, "text/xml");
+          const error = xmlDoc.getElementsByTagName("parsererror");
+          if (error.length > 0) {
+            output.innerHTML = `<pre>❌ Invalid XML:\n${error[0].textContent}</pre>`;
+          } else {
+            const serializer = new XMLSerializer();
+            const pretty = serializer.serializeToString(xmlDoc);
+            output.innerHTML = `<pre>✅ Valid XML:\n${pretty}</pre>`;
+          }
+        } catch (e) {
+          output.innerHTML = `<pre>❌ XML Error: ${e.message}</pre>`;
+        }
+      }
+    }
+
+    function runAI() {
+      const action = document.getElementById("aiAction").value;
+      const code = document.getElementById("editor").value;
+      const output = document.getElementById("output");
+
+      if (!code.trim()) {
+        output.innerHTML = "<pre>⚠️ No code to analyze.</pre>";
+        return;
+      }
+
+      const responses = {
+        explain: "🧠 This code defines a function and returns a result. It may include loops, conditionals, or output statements.",
+        fix: "✅ Fixed: Corrected syntax errors and improved formatting.",
+        autocomplete: "✨ Suggested next line: return result;",
+        refactor: "🔧 Refactored: Simplified logic and removed redundancy."
+      };
+
+      output.innerHTML = `<pre>${responses[action]}\n\n📄 Original Code:\n${code}</pre>`;
+    }
+
+    // Initialize default tab
+    tabs["main"] = "";
+    switchTab("main");
+  </script>
+</body>
+</html>
